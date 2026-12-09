@@ -36,6 +36,9 @@ const solidPlugin = createSolidTransformPlugin()
 // Zen gates free models on the client version, so Rig reports the upstream release it is built from. The
 // package.json version must match: the desktop reads it as the bundled CLI's version.
 const REPORTED = { version: Script.upstreamVersion, channel: "latest" }
+// Reporting "latest" would also share the official CLI's background service, port and database, and whichever version
+// started last would replace the other's server. Rig keeps its own.
+const SERVICE_CHANNEL = "rig"
 
 const highlights = Script.preview ? undefined : embed(process.env.OPENCODE_RELEASE_NOTES)
 const releaseAssets = new Map<string, Promise<Map<string, string>>>()
@@ -200,6 +203,7 @@ export default { path: file, version: ${JSON.stringify(opencodePty.version)}, sh
       OPENCODE_VERSION: `'${REPORTED.version}'`,
       OPENCODE_CLI_NAME: "'opencode'",
       OPENCODE_CHANNEL: `'${REPORTED.channel}'`,
+      OPENCODE_SERVICE_CHANNEL: `'${SERVICE_CHANNEL}'`,
       OPENCODE_ARTIFACT: `'cli'`,
       ...(highlights ? { OPENCODE_RELEASE_HIGHLIGHTS: JSON.stringify(highlights) } : {}),
       OPENCODE_LIBC: item.os === "linux" ? `'${item.abi ?? "glibc"}'` : "undefined",

@@ -31,6 +31,11 @@ test("managed service ports are stable per installation channel", () => {
   expect(ServiceConfig.defaultPort("preview-a", "linux")).not.toBe(ServiceConfig.defaultPort("preview-b", "linux"))
 })
 
+test("Rig's service channel keeps a registration and port apart from the official CLI's", () => {
+  expect(ServiceConfig.filename("rig")).toBe("service-rig.json")
+  expect(ServiceConfig.defaultPort("rig", "darwin")).toBe(29971)
+})
+
 test("managed service ports on Windows stay below the ranges Windows and WSL reserve", () => {
   expect(ServiceConfig.defaultPort("latest", "win32")).toBe(0x70de)
   expect(ServiceConfig.defaultPort("dev", "win32")).toBe(0x70de)

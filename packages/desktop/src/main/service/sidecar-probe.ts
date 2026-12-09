@@ -17,12 +17,24 @@ export function startSidecarProbe() {
 
   if (version === "") return
   probe = import("@opencode/client/service")
-    .then(({ Service }) => Service.discover({ version }))
+    .then(({ Service }) => Service.discover({ file: registrationFile(), version }))
     .catch(() => undefined)
 }
 
 export function sidecarProbe() {
   return probe ?? Promise.resolve(undefined)
+}
+
+// The bundled CLI registers its background service under its own service channel ("rig", set in
+// packages/cli/script/build.ts), so the official CLI's service.json never points Rig at a server without Rig's routes.
+export function registrationFile() {
+  if (process.env.OPENCODE_DESKTOP_SERVER_CHANNEL === "local") return stateFile("service-local.json")
+  if (app.isPackaged) return stateFile("service-rig.json")
+  return undefined
+}
+
+function stateFile(name: string) {
+  return path.join(process.env.XDG_STATE_HOME ?? path.join(app.getPath("home"), ".local", "state"), "opencode", name)
 }
 
 function bundledVersion() {
