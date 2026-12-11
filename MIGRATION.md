@@ -433,7 +433,7 @@ Both sides changed it. Many are only version bumps in package.json (trivial); th
 
 - [ ] `.gitignore`
 - [ ] `.opencode/tool/github-pr-search.ts`
-- [ ] `README.md`
+- [x] `README.md`
 - [ ] `package.json`
 - [ ] `packages/app/e2e/user-story/model-selection-flow.spec.ts`
 - [ ] `packages/app/index.html`
@@ -685,24 +685,24 @@ Fork deleted it (CI workflows, translated READMEs). Repeat the deletion only if 
 - [ ] `.github/workflows/review.yml`
 - [ ] `.github/workflows/stats.yml`
 - [ ] `.github/workflows/triage.yml`
-- [ ] `README.ar.md`
-- [ ] `README.bn.md`
-- [ ] `README.br.md`
-- [ ] `README.bs.md`
-- [ ] `README.da.md`
-- [ ] `README.de.md`
-- [ ] `README.es.md`
-- [ ] `README.fr.md`
-- [ ] `README.gr.md`
-- [ ] `README.it.md`
-- [ ] `README.ja.md`
-- [ ] `README.ko.md`
-- [ ] `README.no.md`
-- [ ] `README.pl.md`
-- [ ] `README.ru.md`
-- [ ] `README.th.md`
-- [ ] `README.tr.md`
-- [ ] `README.uk.md`
-- [ ] `README.vi.md`
-- [ ] `README.zh.md`
-- [ ] `README.zht.md`
+- [x] `README.ar.md`
+- [x] `README.bn.md`
+- [x] `README.br.md`
+- [x] `README.bs.md`
+- [x] `README.da.md`
+- [x] `README.de.md`
+- [x] `README.es.md`
+- [x] `README.fr.md`
+- [x] `README.gr.md`
+- [x] `README.it.md`
+- [x] `README.ja.md`
+- [x] `README.ko.md`
+- [x] `README.no.md`
+- [x] `README.pl.md`
+- [x] `README.ru.md`
+- [x] `README.th.md`
+- [x] `README.tr.md`
+- [x] `README.uk.md`
+- [x] `README.vi.md`
+- [x] `README.zh.md`
+- [x] `README.zht.md`
