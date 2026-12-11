@@ -1,114 +1,63 @@
 <p align="center">
-  <a href="https://opencode.ai">
+  <a href="https://github.com/toshon-jennings/opencode-rig">
     <picture>
-      <source srcset="packages/console/app/src/asset/logo-ornate-dark.svg" media="(prefers-color-scheme: dark)">
-      <source srcset="packages/console/app/src/asset/logo-ornate-light.svg" media="(prefers-color-scheme: light)">
-      <img src="packages/console/app/src/asset/logo-ornate-light.svg" alt="OpenCode logo">
+      <source srcset="assets/logo-rig-dark.svg" media="(prefers-color-scheme: dark)">
+      <source srcset="assets/logo-rig-light.svg" media="(prefers-color-scheme: light)">
+      <img src="assets/logo-rig-light.svg" alt="OpenCode Rig logo">
     </picture>
   </a>
 </p>
-<p align="center">The open source AI coding agent.</p>
-<p align="center">
-  <a href="https://opencode.ai/discord"><img alt="Discord" src="https://img.shields.io/discord/1391832426048651334?style=flat-square&label=discord" /></a>
-  <a href="https://www.npmjs.com/package/@opencode/cli"><img alt="npm" src="https://img.shields.io/npm/v/@opencode/cli?style=flat-square" /></a>
-  <a href="https://github.com/anomalyco/opencode/actions/workflows/release.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/anomalyco/opencode/release.yml?style=flat-square&branch=dev" /></a>
-</p>
+<p align="center">OpenCode Rig: an unofficial desktop fork of the open source AI coding agent.</p>
 
-<p align="center">
-  <a href="README.md">English</a> |
-  <a href="README.zh.md">简体中文</a> |
-  <a href="README.zht.md">繁體中文</a> |
-  <a href="README.ko.md">한국어</a> |
-  <a href="README.de.md">Deutsch</a> |
-  <a href="README.es.md">Español</a> |
-  <a href="README.fr.md">Français</a> |
-  <a href="README.it.md">Italiano</a> |
-  <a href="README.da.md">Dansk</a> |
-  <a href="README.ja.md">日本語</a> |
-  <a href="README.pl.md">Polski</a> |
-  <a href="README.ru.md">Русский</a> |
-  <a href="README.bs.md">Bosanski</a> |
-  <a href="README.ar.md">العربية</a> |
-  <a href="README.no.md">Norsk</a> |
-  <a href="README.br.md">Português (Brasil)</a> |
-  <a href="README.th.md">ไทย</a> |
-  <a href="README.tr.md">Türkçe</a> |
-  <a href="README.uk.md">Українська</a> |
-  <a href="README.bn.md">বাংলা</a> |
-  <a href="README.gr.md">Ελληνικά</a> |
-  <a href="README.vi.md">Tiếng Việt</a>
-</p>
+> [!IMPORTANT]
+> **This is an unofficial community fork.** It is not built, maintained, endorsed or supported by the OpenCode team, and it is not affiliated with them in any way.
+>
+> Please do not file issues about this fork on the upstream tracker or ask the OpenCode maintainers for help with it. Report problems at [toshon-jennings/opencode-rig/issues](https://github.com/toshon-jennings/opencode-rig/issues).
+>
+> For the official project, see [opencode.ai](https://opencode.ai) and [anomalyco/opencode](https://github.com/anomalyco/opencode). "OpenCode" and the OpenCode logo belong to their owners; the mark above is a modified version used only to tell this fork apart.
 
-[![OpenCode Terminal UI](packages/web/src/assets/lander/screenshot.png)](https://opencode.ai)
+Rig is the OpenCode desktop app with a few additions. Almost everything in it is upstream OpenCode 2.x; the list below is what differs.
 
----
+### What Rig adds
+
+- **Usage report.** Token and cost totals for every model (messages, input, output, reasoning, cache reads and writes, cost, and a total row), always on across the bottom of the window. Drag its top edge to resize it, or collapse it to a one-line bar of total input, output and cost. It refreshes every 30 seconds and sums every `opencode*.db` in `~/.local/share/opencode`. Needs the `sqlite3` binary, which macOS ships.
+- **GitHub overview.** A GitHub tab in the session side panel for Git projects: the repository's stars, forks and language; your local branch, staged, unstaged and untracked files, and how far you are ahead of or behind the remote; recent commits, workflow runs, Dependabot alerts, open issues and pull requests. Each row opens on GitHub. It uses `GITHUB_TOKEN`, then `GH_TOKEN`, then your `gh` login; without any of them it falls back to GitHub's public limit of 60 requests an hour, and private data is missing.
+- **MCP tool inspector.** "Inspect MCP tools" in the command palette lists each MCP server's tools as call signatures, such as `search(query: string, limit?: number)`, with their descriptions and a search box.
+- **Review hunk staging.** In the Review panel's working-tree view, pick changes by line, then keep only those or undo them. Both rewrite the file and ask first; neither touches the git index.
+- **Pinned context files.** Pin a file chip in the composer and it goes with every later prompt instead of being cleared after a send.
+- **Provider health.** A pill in the composer when the provider answering the session starts failing or slowing down. Nothing is shown while it is healthy.
+- **Sessions without a project.** Choose "No project" in the new-session location menu to chat in `~/no-project-chats`.
+- **Model picker.** Context size and reasoning, vision and tools badges on every model. New sessions start on a free model, and Manage Models opens with its providers collapsed.
+- **About OpenCode Rig.** A settings page below About with Rig's version, the OpenCode release it is based on, and this list.
+
+### How Rig lives beside OpenCode
+
+You can install Rig and the official OpenCode app or CLI on the same machine.
+
+- **Separate background server and history.** Rig runs its own server (port 29971) and keeps its sessions in `~/.local/share/opencode/opencode-rig.db`, so a newer official OpenCode never replaces Rig's server or upgrades its database. Logins and `opencode.json` config are shared.
+- **Separate app data.** Rig's bundle ID is `ai.opencode.desktop.rig`, so its window settings are its own.
+- **Its own updates.** Rig checks [this fork's releases](https://github.com/toshon-jennings/opencode-rig/releases), never OpenCode's. Because Rig is not signed with an Apple Developer ID, macOS cannot install updates in place; when one is out, Rig tells you, and its Download button opens the release page.
 
 ### Installation
 
-```bash
-# YOLO
-curl -fsSL https://opencode.ai/v2/install | bash
-
-# Package managers
-npm i -g @opencode/cli@latest      # or bun/pnpm/yarn
-brew install anomalyco/tap/opencode-v2 # macOS and Linux (recommended, always up to date)
-brew install opencode              # macOS and Linux (official brew formula, updated less)
-sudo pacman -S opencode            # Arch Linux (Stable)
-paru -S opencode-beta              # Arch Linux (Latest from AUR)
-mise use -g opencode               # Any OS
-nix run github:anomalyco/opencode  # Nix
-```
-
-> [!TIP]
-> Remove versions older than 0.1.x before installing.
-
-### Desktop App (BETA)
-
-OpenCode is also available as a desktop application. Download it from [opencode.ai/download](https://opencode.ai/download).
-
-| Platform              | Download                           |
-| --------------------- | ---------------------------------- |
-| macOS (Apple Silicon) | `opencode-desktop-mac-arm64.dmg`   |
-| macOS (Intel)         | `opencode-desktop-mac-x64.dmg`     |
-| Windows               | `opencode-desktop-win-x64.exe`     |
-| Linux                 | `.deb`, `.rpm`, or `.AppImage`     |
+Rig is a macOS desktop app for Apple Silicon, macOS 13 or later. Install it with Homebrew:
 
 ```bash
-# macOS (Homebrew)
-brew install --cask opencode-desktop
+brew install --cask toshon-jennings/tap/oc-rig
 ```
 
-#### Installation Directory
+Or download `opencode-desktop-mac-arm64.dmg` from the [latest release](https://github.com/toshon-jennings/opencode-rig/releases/latest), open it, and drag **OpenCode Rig** to Applications.
 
-The install script installs OpenCode to `$HOME/.opencode/bin`.
+Rig is not notarized, so macOS blocks its first launch. Open **System Settings → Privacy & Security**, choose **Open Anyway** next to the message about OpenCode Rig, and confirm.
 
-### Agents
+The install commands on [opencode.ai](https://opencode.ai), and `brew install opencode`, install upstream OpenCode, not Rig.
 
-OpenCode includes two built-in agents you can switch between with the `Tab` key.
+To build it yourself, see [CONTRIBUTING.md](./CONTRIBUTING.md); `packages/desktop` builds the app and `packages/cli` the server bundled inside it.
 
-- **build** - Default, full-access agent for development work
-- **plan** - Read-only agent for analysis and code exploration
-  - Denies file edits by default
-  - Asks permission before running bash commands
-  - Ideal for exploring unfamiliar codebases or planning changes
+### Versioning
 
-Also included is a **general** subagent for complex searches and multistep tasks.
-This is used internally and can be invoked using `@general` in messages.
-
-Learn more about [agents](https://opencode.ai/v2/docs/agents).
+Rig numbers its releases on its own, currently `0.3.x`, so a Rig version can never be mistaken for an OpenCode one. The OpenCode release Rig is built on is `upstreamBase` in the root `package.json` (now `2.2.5`) and is shown on the About OpenCode Rig page.
 
 ### Documentation
 
-For more info on how to configure OpenCode, [**head over to our docs**](https://opencode.ai/v2/docs).
-
-### Contributing
-
-If you're interested in contributing to OpenCode, please read our [contributing docs](./CONTRIBUTING.md) before submitting a pull request.
-
-### Building on OpenCode
-
-If you are working on a project that's related to OpenCode and is using "opencode" as part of its name, for example "opencode-dashboard" or "opencode-mobile", please add a note to your README to clarify that it is not built by the OpenCode team and is not affiliated with us in any way.
-
----
-
-**Join our community** [Discord](https://discord.gg/opencode) | [X.com](https://x.com/opencode)
+Everything not listed above is upstream OpenCode; see [OpenCode's docs](https://opencode.ai/v2/docs). Issues with Rig go to [this repository](https://github.com/toshon-jennings/opencode-rig/issues).
