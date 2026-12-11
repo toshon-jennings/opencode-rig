@@ -177,6 +177,8 @@
   "ignorePatterns": [
     "**/node_modules",
     "**/dist",
+    "**/.output",
+    "**/storybook-static",
     "**/.build",
     "**/.sst",
     "**/*.d.ts",
