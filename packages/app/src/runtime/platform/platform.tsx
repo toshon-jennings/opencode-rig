@@ -123,6 +123,9 @@ type PlatformBase = {
   /** Read image from clipboard (desktop only) */
   readClipboardImage?(): Promise<File | null>
 
+  /** Write the clipboard's image to a temporary file and return its path (desktop only) */
+  clipboardImagePath?(): Promise<string | undefined>
+
   /** Write text to the native clipboard (desktop only) */
   writeClipboardText?(text: string): Promise<void>
 

@@ -128,6 +128,29 @@ test("a new terminal opens focused, takes control, and streams input and output"
   await expect.poll(() => terminalText(page, terminalScreen(page, id))).toBe("hi")
 })
 
+test("pasting into the terminal sends the clipboard to the shell", async ({ page }) => {
+  const { persistentPty } = await openSession(page, { name: "Terminals", persistentPty: {} })
+
+  await openSide(page)
+  await side(page)
+    .getByRole("button", { name: /^Terminal/ })
+    .click()
+
+  const id = persistentPty.created[0]!.id
+  await expect(terminalScreen(page, id).locator("textarea")).toBeFocused()
+  await page.evaluate(() => navigator.clipboard.writeText("echo pasted"))
+  await page.keyboard.press("ControlOrMeta+V")
+
+  await expect
+    .poll(() =>
+      persistentPty.sockets[0]!.frames
+        .filter((frame) => frame.type === 1)
+        .map((frame) => frame.data)
+        .join(""),
+    )
+    .toContain("echo pasted")
+})
+
 test("the New terminal shortcut creates the next numbered terminal", async ({ page }) => {
   const { persistentPty, editor } = await openSession(page, {
     name: "Terminals",

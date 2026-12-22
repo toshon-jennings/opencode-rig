@@ -18,6 +18,7 @@ type DesktopFileAPI = Pick<
   | "openPath"
   | "revealPath"
   | "readClipboardImage"
+  | "clipboardImagePath"
   | "writeClipboardText"
 >
 
@@ -99,6 +100,9 @@ export function createDesktopFiles(api: DesktopFileAPI, os: DesktopOS) {
       return new File([new Blob([image.buffer], { type: "image/png" })], `pasted-image-${Date.now()}.png`, {
         type: "image/png",
       })
+    },
+    async clipboardImagePath() {
+      return (await api.clipboardImagePath().catch(() => null)) ?? undefined
     },
     writeClipboardText(text: string) {
       return api.writeClipboardText(text)

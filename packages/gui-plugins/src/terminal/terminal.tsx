@@ -68,6 +68,7 @@ const useTerminalUiBindings = (input: {
   handlePointerDown: () => void
   handleLinkClick: (event: MouseEvent) => void
   handleFocus: () => void
+  clipboardImagePath?: () => Promise<string | undefined>
 }) => {
   const handleCopy = (event: ClipboardEvent) => {
     const selection = input.term.getSelection()
@@ -86,11 +87,23 @@ const useTerminalUiBindings = (input: {
     const clipboard = event.clipboardData
     const text = clipboard?.getData("text/plain") ?? clipboard?.getData("text") ?? ""
 
-    if (!text) return
+    if (text) {
+      event.preventDefault()
+      event.stopPropagation()
+      input.term.paste(text)
+
+      return
+    }
+
+    // A clipboard image has no text: pasting its path lets image-aware prompts attach it, where the paste would
+    // otherwise do nothing.
+    if (!input.clipboardImagePath) return
 
     event.preventDefault()
     event.stopPropagation()
-    input.term.paste(text)
+    void input.clipboardImagePath().then((path) => {
+      if (path) input.term.paste(path)
+    })
   }
 
   const handleTextareaFocus = () => {
@@ -469,6 +482,7 @@ export const Terminal = (props: TerminalProps) => {
         handlePointerDown,
         handleLinkClick,
         handleFocus: () => connection.interact(),
+        clipboardImagePath: desktop ? () => desktop.clipboardImagePath() : undefined,
       })
       setOpened(t)
 

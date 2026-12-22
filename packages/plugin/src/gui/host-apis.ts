@@ -1113,6 +1113,13 @@ export interface Desktop {
    */
   installed(app: string): Promise<boolean>
   /**
+   * Writes the clipboard's image to a temporary file and returns its path, so a terminal prompt can receive a paste
+   * as a file. Desktop only.
+   *
+   * @returns The absolute path, or undefined when the clipboard holds no image.
+   */
+  clipboardImagePath(): Promise<string | undefined>
+  /**
    * Asks the user for files or folders with the system's open dialog. Desktop only: a browser never tells the page
    * where a picked file is.
    *

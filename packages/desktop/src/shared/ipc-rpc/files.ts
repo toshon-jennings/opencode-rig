@@ -77,6 +77,10 @@ export const FilesReadClipboardImage = Rpc.make("FilesReadClipboardImage", {
   success: Schema.NullOr(ClipboardImage),
 })
 
+export const FilesClipboardImagePath = Rpc.make("FilesClipboardImagePath", {
+  success: Schema.NullOr(Schema.String),
+})
+
 export const FilesWriteClipboardText = Rpc.make("FilesWriteClipboardText", {
   payload: { text: Schema.String },
 })
@@ -93,5 +97,6 @@ export const FileRpcs = RpcGroup.make(
   FilesOpenPath,
   FilesRevealPath,
   FilesReadClipboardImage,
+  FilesClipboardImagePath,
   FilesWriteClipboardText,
 )

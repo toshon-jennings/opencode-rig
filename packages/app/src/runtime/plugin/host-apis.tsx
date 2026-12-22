@@ -301,6 +301,7 @@ export function createHostApis() {
                 })) ?? []
               )
             },
+            clipboardImagePath: () => platform.clipboardImagePath?.() ?? Promise.resolve(undefined),
           }
         : undefined,
     app: () => ({

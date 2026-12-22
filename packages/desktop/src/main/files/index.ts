@@ -127,25 +127,21 @@ function make(fs: FileSystem.FileSystem, path: Path.Path) {
       return true
     }),
     readClipboardImage: Effect.fn("DesktopFiles.readClipboardImage")(function* () {
-      const items = yield* Effect.promise(() => clipboard.read())
+      const image = yield* clipboardImage()
 
-      const found = clipboardImageTypes
-        .flatMap((mime) => items.filter((item) => item.types.includes(mime)).map((item) => ({ item, mime })))
-        .at(0)
-
-      if (!found) return null
-      // getType() is typed as Blob | ClipboardBookmark; only the bookmark format yields the latter.
-      const payload = yield* Effect.promise(async () => found.item.getType(found.mime))
-
-      if (!(payload instanceof Blob)) return null
-      const bytes = yield* Effect.promise(() => payload.arrayBuffer())
-      // Re-encode through nativeImage so the renderer always receives PNG and the image dimensions.
-      const image = nativeImage.createFromBuffer(Buffer.from(bytes))
-
-      if (image.isEmpty()) return null
+      if (!image) return null
       const size = image.getSize()
 
       return { buffer: new Uint8Array(image.toPNG()), width: size.width, height: size.height }
+    }),
+    clipboardImagePath: Effect.fn("DesktopFiles.clipboardImagePath")(function* () {
+      const image = yield* clipboardImage()
+
+      if (!image) return null
+      const target = yield* fs.makeTempFile({ prefix: "opencode-paste-", suffix: ".png" })
+      yield* fs.writeFile(target, image.toPNG()).pipe(Effect.orDie)
+
+      return target
     }),
     writeClipboardText: Effect.fn("DesktopFiles.writeClipboardText")(function* (text: string) {
       yield* Effect.promise(() => clipboard.writeText(text))
@@ -155,6 +151,25 @@ function make(fs: FileSystem.FileSystem, path: Path.Path) {
 
 // Chromium exposes copied bitmaps as image/png; JPEG only appears when an app placed one explicitly.
 const clipboardImageTypes = ["image/png", "image/jpeg"]
+
+// The clipboard image re-encoded through nativeImage, so every caller works with PNG and real dimensions.
+const clipboardImage = Effect.fnUntraced(function* () {
+  const items = yield* Effect.promise(() => clipboard.read())
+
+  const found = clipboardImageTypes
+    .flatMap((mime) => items.filter((item) => item.types.includes(mime)).map((item) => ({ item, mime })))
+    .at(0)
+
+  if (!found) return null
+  // getType() is typed as Blob | ClipboardBookmark; only the bookmark format yields the latter.
+  const payload = yield* Effect.promise(async () => found.item.getType(found.mime))
+
+  if (!(payload instanceof Blob)) return null
+  const bytes = yield* Effect.promise(() => payload.arrayBuffer())
+  const image = nativeImage.createFromBuffer(Buffer.from(bytes))
+
+  return image.isEmpty() ? null : image
+})
 
 export const openExternalURL = Effect.fn("DesktopFiles.openExternalURL")(function* (value: string) {
   const url = resolveExternalURL(value)
