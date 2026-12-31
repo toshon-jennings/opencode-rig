@@ -9,7 +9,7 @@ import { FSUtil } from "@opencode/util/fs-util"
 import { Git } from "@opencode/core/git"
 import { Location } from "@opencode/core/location"
 import { Review } from "@opencode/core/review"
-import { AbsolutePath } from "@opencode/core/schema"
+import { AbsolutePath, RelativePath } from "@opencode/core/schema"
 import { initGit } from "./fixture/git"
 import { location } from "./fixture/location"
 import { tmpdir } from "./fixture/tmpdir"
@@ -81,6 +81,28 @@ describe("Review", () => {
         expect(
           yield* Effect.promise(() => fs.stat(path.join(directory, "new.txt")).catch(() => undefined)),
         ).toBeUndefined()
+      }),
+    ),
+  )
+
+  it.live("leaves binary and large files out without affecting text hunks", () =>
+    withReview((directory) =>
+      Effect.gen(function* () {
+        const review = yield* Review.Service
+        const binary = path.join(directory, "image.bin")
+        const large = path.join(directory, "large.txt")
+        yield* Effect.promise(() => fs.writeFile(binary, new Uint8Array(4096)))
+        yield* Effect.promise(() => fs.writeFile(large, "large line\n".repeat(200_000)))
+        const revision = yield* review.capture()
+        expect(revision.files.map((file) => file.path)).toEqual([RelativePath.make("file.txt")])
+        const selected = revision.files[0]?.hunks[0]
+        if (!selected) throw new Error("Expected first hunk")
+
+        yield* review.mutate({ revisionID: revision.id, operation: "reject", hunkIDs: [selected.id] })
+
+        expect(yield* read(path.join(directory, "file.txt"))).toContain("line 2\n")
+        expect((yield* Effect.promise(() => fs.stat(binary))).size).toBe(4096)
+        expect((yield* Effect.promise(() => fs.stat(large))).size).toBe(2_200_000)
       }),
     ),
   )

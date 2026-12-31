@@ -77,8 +77,13 @@ const layer = Layer.effect(
 
     // Repository config must not change what git runs or prints: no fsmonitor hook, no CRLF rewriting, and (below)
     // no external diff driver, textconv or color codes in a patch that is applied back to the tree.
-    const config = ["--no-optional-locks", "-c", "core.autocrlf=false", "-c", "core.fsmonitor=false"]
-    const plain = ["--binary", "--no-ext-diff", "--no-textconv", "--no-color"]
+    // Binary and large files stay one-line summaries: they have no reviewable hunks, and a capture holding their
+    // contents (gigabytes, with media in the tree) stalls the server until clients kill it and its terminals.
+    const config = [
+      "--no-optional-locks",
+      ...["core.autocrlf=false", "core.fsmonitor=false", "core.bigFileThreshold=1m"].flatMap((value) => ["-c", value]),
+    ]
+    const plain = ["--no-ext-diff", "--no-textconv", "--no-color"]
 
     const execute = (cwd: string, args: string[], stdin?: string) =>
       proc

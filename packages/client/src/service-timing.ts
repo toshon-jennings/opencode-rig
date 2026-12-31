@@ -1,6 +1,8 @@
 export type EnsureTiming = {
   readonly pollInterval: number
   readonly requestTimeout: number
+  /** Consecutive timed-out probes before the registered service is killed, which also ends its terminals. */
+  readonly unresponsiveProbes: number
   readonly spawnDelay: number
   readonly maxSpawnDelay: number
   readonly promiseTimeout: number
@@ -16,6 +18,8 @@ const timings = new WeakMap<object, EnsureTiming>()
 export const defaultEnsureTiming: EnsureTiming = {
   pollInterval: 25,
   requestTimeout: 2_000,
+  // 30s: a busy server, or one paged back in after the machine wakes, can stall well past a few probes.
+  unresponsiveProbes: 15,
   spawnDelay: 5_000,
   maxSpawnDelay: 30_000,
   promiseTimeout: 120_000,
