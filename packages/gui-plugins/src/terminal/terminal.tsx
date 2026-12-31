@@ -10,7 +10,7 @@ import { createKeyed, usePlugin } from "@opencode/plugin/gui"
 import { uuid } from "@opencode/util/uuid"
 import { terminalConnection, type TerminalFailure } from "./connection"
 import type { TerminalProps } from "./props"
-import { disposeIfDisposable, getHoveredLinkText, setOptionIfSupported } from "./runtime-adapters"
+import { disposeIfDisposable, getHoveredLinkText, setOptionIfSupported, setTerminalPainting } from "./runtime-adapters"
 import { consumeTerminalMetaKey, terminalKeyInput } from "./terminal-key-event"
 import { imageTarget, targetAt } from "./links"
 import { TerminalQuote } from "./quote"
@@ -154,6 +154,7 @@ export const Terminal = (props: TerminalProps) => {
   let measureFrame: number | undefined
   let sizeTimer: ReturnType<typeof setTimeout> | undefined
   let measured = false
+  let painting = true
   let revealed = false
   let disposed = false
   const cleanups: VoidFunction[] = []
@@ -184,7 +185,11 @@ export const Terminal = (props: TerminalProps) => {
       reveal()
     },
     resize: (size) => {
-      if (!disposed) term?.resize(size.cols, size.rows)
+      if (disposed || !term) return
+      term.resize(size.cols, size.rows)
+      // Ghostty restarts its frame loop after a server resize, even in a hidden tab.
+
+      if (!painting) setTerminalPainting(term, false)
     },
     send: (frame) => {
       if (socket?.readyState === WebSocket.OPEN) socket.send(frame)
@@ -284,7 +289,7 @@ export const Terminal = (props: TerminalProps) => {
 
   // The terminal follows the theme and font; it is created with the current ones, so changes before then wait.
   createKeyed(
-    () => ({ colors: terminalColors(), mode: theme.mode() === "dark" ? "dark" : "light" }),
+    () => ({ colors: terminalColors(), mode: theme.mode() === "dark" ? "dark" : "light" }) as const,
     (current) => {
       if (!term) return
 
@@ -579,7 +584,19 @@ export const Terminal = (props: TerminalProps) => {
 
       cleanups.push(() => disposeIfDisposable(onKey))
 
-      const observer = new ResizeObserver(measure)
+      // Hidden tabs stay connected and keep accepting output. Only suspend canvas work.
+      const observer = new ResizeObserver(([entry]) => {
+        if (disposed || !entry) return
+        const visible = entry.contentRect.width > 0 && entry.contentRect.height > 0
+
+        if (painting !== visible) {
+          painting = visible
+          setTerminalPainting(t, visible)
+        }
+
+        if (visible) measure()
+      })
+
       observer.observe(container)
       cleanups.push(() => observer.disconnect())
       window.addEventListener("resize", measure)

@@ -1,34 +1,35 @@
-type RecordValue = Record<string, unknown>
+import { Predicate } from "effect"
+import type { IDisposable, ITerminalOptions, Terminal } from "ghostty-web"
 
-const isRecord = (value: unknown): value is RecordValue => {
-  return typeof value === "object" && value !== null
+export const disposeIfDisposable = (value: IDisposable) => {
+  if (Predicate.isFunction(value.dispose)) value.dispose()
 }
 
-const isDisposable = (value: unknown): value is { dispose: () => void } => {
-  return isRecord(value) && typeof value.dispose === "function"
+export const setOptionIfSupported = <K extends keyof ITerminalOptions>(
+  value: Terminal,
+  key: K,
+  next: ITerminalOptions[K],
+) => {
+  if (Predicate.isFunction(value.setOption)) value.setOption(key, next)
 }
 
-export const disposeIfDisposable = (value: unknown) => {
-  if (!isDisposable(value)) return
-  value.dispose()
+// Test the private hooks against the public surface, so their presence is checked at runtime.
+type PublicTerminal = Pick<Terminal, keyof Terminal>
+
+export const getHoveredLinkText = (term: PublicTerminal) => {
+  if (!Predicate.hasProperty(term, "currentHoveredLink")) return
+  const link = term.currentHoveredLink
+
+  if (Predicate.hasProperty(link, "text") && Predicate.isString(link.text)) return link.text
 }
 
-const hasSetOption = (value: unknown): value is { setOption: (key: string, next: unknown) => void } => {
-  return isRecord(value) && typeof value.setOption === "function"
-}
+// The pinned ghostty-web build exposes these hooks at runtime only. If either
+// disappears, leave its normal loop alone so a pane can never get stuck paused.
+export function setTerminalPainting(term: PublicTerminal, visible: boolean) {
+  if (!Predicate.hasProperty(term, "startRenderLoop") || !Predicate.hasProperty(term, "cancelRenderLoop")) return
 
-export const setOptionIfSupported = (value: unknown, key: string, next: unknown) => {
-  if (!hasSetOption(value)) return
-  value.setOption(key, next)
-}
+  if (!Predicate.isFunction(term.startRenderLoop) || !Predicate.isFunction(term.cancelRenderLoop)) return
 
-export const getHoveredLinkText = (value: unknown) => {
-  if (!isRecord(value)) return
-  const link = value.currentHoveredLink
-
-  if (!isRecord(link)) return
-
-  if (typeof link.text !== "string") return
-
-  return link.text
+  if (visible) term.startRenderLoop()
+  else term.cancelRenderLoop()
 }

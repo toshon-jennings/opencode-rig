@@ -136,3 +136,34 @@ story("says the connection failed when the terminal cannot be restored", async (
   await expect(root.locator("[data-failures]")).toHaveAttribute("data-failures", "1")
   expect(server.sockets).toEqual([])
 })
+
+story("a hidden terminal keeps output through a resize and paints it on return", async ({ page, mount }) => {
+  const server = await serveTerminal(page, { ptyID: "pty_hidden", output: "ready" })
+  const root = await mountTerminal(page, mount, "pty_hidden")
+  const canvas = root.locator("canvas").first()
+  await expect.poll(() => server.frames.some((frame) => frame.type === 0)).toBe(true)
+  const width = () => canvas.evaluate((el: HTMLCanvasElement) => el.width)
+  const initial = await width()
+
+  const afterPaint = () =>
+    page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+
+  const red = () =>
+    canvas.evaluate((el: HTMLCanvasElement) => {
+      const pixel = el.getContext("2d")!.getImageData(3, 3, 1, 1).data
+
+      return pixel[0]! > 200 && pixel[1]! < 50
+    })
+
+  await root.evaluate((el) => (el.style.display = "none"))
+  await expect(canvas).toBeHidden()
+  await afterPaint()
+  server.sockets[0]!.send(JSON.stringify({ type: "resized", cols: 100, rows: 30, generation: 2, checkpoint: "" }))
+  await expect.poll(width).toBeGreaterThan(initial)
+  server.sockets[0]!.send(Buffer.from("\x1b[48;2;255;0;0m\x1b[2J\x1b[H"))
+  await afterPaint()
+  expect(await red()).toBe(false)
+  await root.evaluate((el) => (el.style.display = ""))
+  await expect.poll(red).toBe(true)
+  expect(server.sockets).toHaveLength(1)
+})
