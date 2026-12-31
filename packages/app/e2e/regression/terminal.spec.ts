@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises"
 import { expect, test, type Page } from "@playwright/test"
 import { holdRoute } from "../utils/app"
 import { terminalScreen, terminalText } from "../utils/terminal"
@@ -525,6 +526,80 @@ test("a terminal tab's context menu starts renaming it", async ({ page }) => {
   await strip.getByText("Terminal 1", { exact: true }).click({ button: "right" })
   await page.getByRole("menuitem", { name: "Rename", exact: true }).click()
   await expect(strip.getByRole("textbox", { name: "Rename", exact: true })).toBeFocused()
+})
+
+test("terminal image links reuse a native tab without sending a modified click to the agent", async ({ page }) => {
+  const cwd = "/other project"
+  const output = "\x1b[41m[Dock Rig.png](Assets/Dock Rig.png)\x1b[0m\r\n/missing.svg\r\n" + "row\r\n".repeat(90)
+  const image = await readFile(new URL("../../public/favicon-96x96.png", import.meta.url), "base64")
+
+  const { persistentPty } = await openSession(page, {
+    name: "Terminals",
+    directory: "/workspace",
+    project: { vcs: undefined },
+    fileList: () => [],
+    persistentPty: {
+      initial: [
+        { id: "pty_links", sessionID: SESSION, title: "Shell", cwd, output: "ready" },
+        {
+          id: "pty_agent",
+          sessionID: SESSION,
+          title: "Agent",
+          cwd: "/elsewhere",
+          output: `\x1b[?1000h\x1b[?1006h\x1b]8;;file://${encodeURI(cwd)}/Assets/Dock%20Rig.png\x07preview\x1b]8;;\x07`,
+        },
+      ],
+    },
+    fileContent: (path) => (path === "Dock Rig.png" ? { encoding: "base64", content: image } : null),
+  })
+
+  await openSide(page)
+  await showTerminal(page, "Shell", "pty_links")
+  const position = { x: 18, y: 8 }
+  const shell = terminalScreen(page, "pty_links")
+  const preview = side(page).getByRole("tab", { name: "Dock Rig.png", exact: true })
+  const media = side(page).getByRole("img", { name: "Dock Rig.png", exact: true })
+
+  await expect.poll(() => persistentPty.sockets.length).toBe(1)
+  const canvas = shell.locator("canvas")
+
+  // The link is the only row with a red background. Copying to inspect it would scroll back to the prompt.
+  const topRow = () =>
+    canvas.evaluate((el: HTMLCanvasElement) => {
+      const pixel = el.getContext("2d")!.getImageData(2, 2, 1, 1).data
+
+      return pixel[0]! > pixel[1]! * 1.5
+    })
+
+  await expect.poll(() => terminalText(page, shell)).toBe("ready")
+  persistentPty.output("pty_links", "\x1b[2J\x1b[H" + output)
+  await expect.poll(() => terminalText(page, shell)).toMatch(/^row\nrow/)
+  await canvas.hover()
+  await page.mouse.wheel(0, -5000)
+  await expect.poll(topRow).toBe(true)
+  await canvas.click({ position })
+  await expect(preview).toHaveAttribute("aria-selected", "true")
+  await expect.poll(() => media.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+  await showTerminal(page, "Agent", "pty_agent")
+  const agent = terminalScreen(page, "pty_agent").locator("canvas")
+
+  await expect.poll(() => persistentPty.sockets.length).toBe(2)
+  await agent.click({ position })
+  const input = persistentPty.sockets[1]!.input
+
+  await expect.poll(() => input.join("")).toContain("\x1b[<0;")
+  await expect.poll(() => input.join("")).toContain("m")
+  const before = input.join("")
+
+  await agent.click({ position, modifiers: ["Meta"] })
+  await expect(preview).toHaveAttribute("aria-selected", "true")
+  expect(input.join("")).toBe(before)
+  await showTerminal(page, "Shell", "pty_links")
+  await expect.poll(topRow).toBe(true)
+  await canvas.click({ position: { x: 18, y: 27 } })
+  await expect(page.getByText("Failed to load file", { exact: true })).toBeVisible()
+  await expect(side(page).getByRole("tab", { name: "Shell", exact: true })).toHaveAttribute("aria-selected", "true")
+  expect(persistentPty.sockets.map((socket) => socket.closed)).toEqual([false, false])
 })
 
 function side(page: Page) {

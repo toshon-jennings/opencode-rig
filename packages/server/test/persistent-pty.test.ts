@@ -360,14 +360,18 @@ smoke(
       yield* request(base, "DELETE", `/api/experimental/persistent-pty/${terminal.id}`)
       const root = Schema.decodeUnknownSync(PersistentPty.Info)(
         (yield* request(base, "POST", createPath, {
-          args: ["-c", "printf 'root-cwd:%s\\n' \"$PWD\"; cat"],
+          args: ["-c", 'printf \'root-cwd:%s\\n\' "$PWD"; cd "$TARGET" && echo moved; cat'],
           title: "root directory",
-          env: {},
+          env: { TARGET: fixture.root },
         })).data,
       )
       expect(root.cwd).toBe(path.parse(fixture.root).root)
       expect(root.cwd).not.toBe(process.cwd())
-      expect(yield* waitForText(base, root.id, `root-cwd:${root.cwd}`)).toContain(`root-cwd:${root.cwd}`)
+      expect(yield* waitForText(base, root.id, "moved")).toContain(`root-cwd:${root.cwd}`)
+      const live = yield* request(base, "GET", `/api/experimental/persistent-pty/${root.id}`)
+      expect(Schema.decodeUnknownSync(PersistentPty.Info)(live.data).cwd).toBe(
+        yield* Effect.promise(() => fs.realpath(fixture.root)),
+      )
       yield* request(base, "DELETE", `/api/experimental/persistent-pty/${root.id}`)
       const events = yield* Effect.promise(() => openEventStream(base))
       const first = Schema.decodeUnknownSync(PersistentPty.Info)(

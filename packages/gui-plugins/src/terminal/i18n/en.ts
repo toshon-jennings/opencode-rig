@@ -4,6 +4,8 @@ export default {
   "command.new": "New terminal",
   "command.new.description": "Create a new terminal tab",
   "location.open": "Open in terminal",
+  "link.failed": "Couldn’t open the terminal image",
+  "link.unsupported": "This terminal link can’t be previewed",
   loading: "Loading terminal…",
   "title.numbered": "Terminal {{number}}",
   close: "Close terminal",

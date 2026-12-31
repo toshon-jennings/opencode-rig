@@ -12,6 +12,7 @@ import { terminalConnection, type TerminalFailure } from "./connection"
 import type { TerminalProps } from "./props"
 import { disposeIfDisposable, getHoveredLinkText, setOptionIfSupported } from "./runtime-adapters"
 import { consumeTerminalMetaKey, terminalKeyInput } from "./terminal-key-event"
+import { imageTarget, targetAt } from "./links"
 import { TerminalQuote } from "./quote"
 
 type TerminalColors = {
@@ -124,14 +125,10 @@ const useTerminalUiBindings = (input: {
   input.container.addEventListener("pointerdown", input.handlePointerDown)
   input.cleanups.push(() => input.container.removeEventListener("pointerdown", input.handlePointerDown))
 
-  input.container.addEventListener("click", input.handleLinkClick, {
-    capture: true,
-  })
-  input.cleanups.push(() =>
-    input.container.removeEventListener("click", input.handleLinkClick, {
-      capture: true,
-    }),
-  )
+  for (const type of ["mousedown", "mouseup", "click"] as const) {
+    input.container.addEventListener(type, input.handleLinkClick, true)
+    input.cleanups.push(() => input.container.removeEventListener(type, input.handleLinkClick, true))
+  }
 
   input.term.textarea?.addEventListener("focus", handleTextareaFocus)
   input.term.textarea?.addEventListener("blur", handleTextareaBlur)
@@ -346,24 +343,85 @@ export const Terminal = (props: TerminalProps) => {
     focusTerminal()
   }
 
+  const openImage = async (path: string) => {
+    const session = plugin.sessions.current()
+    const failed = () => plugin.toast.show({ variant: "error", title: plugin.t("link.failed"), description: path })
+
+    if (!session) return failed()
+
+    const absolute = /^(?:[a-z]:)?\//i.test(path)
+
+    const info = absolute
+      ? undefined
+      : await props.server.client.experimental.persistentPty.get({ ptyID }).catch(() => undefined)
+
+    if (disposed || session.key !== plugin.sessions.current()?.key) return
+
+    if (!absolute && (!info || info.sessionID !== session.id || !info.cwd)) return failed()
+
+    const href = info ? `${info.cwd.replace(/[\\/]+$/, "")}/${path}` : path
+
+    if (!plugin.links.open({ href, session, origin: "terminal" })) failed()
+  }
+
+  // Ghostty sends mouse reports on down/up, before click. Reserve only a modified image gesture.
+  let captured: string | undefined
+
   const handleLinkClick = (event: MouseEvent) => {
-    if (!event.shiftKey && !event.ctrlKey && !event.metaKey) return
-
-    if (event.altKey) return
-
-    if (event.button !== 0) return
-
     const t = term
 
-    if (!t) return
+    if (!t || event.button !== 0) return
+    const modified = event.metaKey || event.ctrlKey
 
+    if (event.type === "mousedown") {
+      captured = undefined
+
+      if (!modified || event.altKey || event.shiftKey) return
+      const target = targetAt(t, event)
+      captured = target ? imageTarget(target) : undefined
+    }
+
+    if (captured) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+
+      if (event.type !== "click") return
+      const path = captured
+      captured = undefined
+
+      if (modified && imageTarget(targetAt(t, event) ?? "") === path) void openImage(path)
+
+      return
+    }
+
+    if (event.type !== "click" || event.altKey) return
+
+    if (!modified && !event.shiftKey && t.hasMouseTracking()) return
+    const target = targetAt(t, event)
+    const path = target && imageTarget(target)
+
+    if (path && !event.shiftKey && !t.hasSelection()) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      void openImage(path)
+
+      return
+    }
+
+    if (!modified && !event.shiftKey) return
     const text = getHoveredLinkText(t)
 
-    if (!text) return
-
+    if (!text && !/^file:/i.test(target ?? "")) return
     event.preventDefault()
     event.stopImmediatePropagation()
-    system.openExternal(text)
+
+    if (text && /^(?:https?:|mailto:|ftp:|ssh:|git:|tel:|magnet:|gemini:|gopher:|news:)/i.test(text)) {
+      system.openExternal(text)
+
+      return
+    }
+
+    if (!path) plugin.toast.show({ variant: "error", title: plugin.t("link.unsupported") })
   }
 
   const connect = async () => {

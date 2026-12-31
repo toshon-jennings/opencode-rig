@@ -669,7 +669,10 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
 
           batch(() => {
             applySelection(latest, files, targetPath, selection)
-            layout.open(key(files, targetPath), latest, { background: link.background })
+            layout.open(key(files, targetPath), latest, {
+              background: link.background,
+              tab: link.origin === "terminal" && !layout.narrow() ? "select" : "open",
+            })
 
             // A tapped link switches the narrow-screen view; the side region still opens for when the window is wide.
             if (layout.narrow() && !layout.side.opened(latest)) layout.side.toggle(latest)

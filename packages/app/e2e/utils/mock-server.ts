@@ -41,6 +41,7 @@ export type MockSession = { id: string } & Record<string, unknown>
 export type MockMcpStatus = { status: string; error?: string }
 
 export type MockFileContent =
+  | null // A missing file.
   | string
   | { type?: string; content: string; encoding?: string; mimeType?: string }
   | undefined
@@ -674,6 +675,12 @@ function mockHandlers(
         Effect.gen(function* () {
           const path = decodeURIComponent(new URL(ctx.request.url, "http://localhost").pathname.slice(13))
           const value = yield* Effect.promise(() => Promise.resolve(config.fileContent?.(path)))
+
+          if (value === null) {
+            // SAFETY: the wire response for a missing file, decoded by the real client.
+            // oxlint-disable-next-line anti-slop-effect/no-manual-tagged-construction -- see SAFETY above
+            return HttpServerResponse.jsonUnsafe({ _tag: "FileNotFoundError", path, message: `File not found: ${path}` }, { status: 404 })
+          }
 
           if (Predicate.isString(value)) return HttpServerResponse.uint8Array(new TextEncoder().encode(value))
 

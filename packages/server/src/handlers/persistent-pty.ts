@@ -1,3 +1,6 @@
+import { execFile } from "node:child_process"
+import { readlink } from "node:fs/promises"
+import { promisify } from "node:util"
 import { PersistentPty } from "@opencode/core/persistent-pty"
 import { PtyTicket } from "@opencode/core/pty/ticket"
 import {
@@ -99,7 +102,10 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
       .handle(
         "persistentPty.get",
         Effect.fn(function* (ctx) {
-          return { data: yield* pty.get(ctx.params.ptyID).pipe(mapTerminalError) }
+          const terminal = yield* pty.get(ctx.params.ptyID).pipe(mapTerminalError)
+          if (terminal.status !== "running" || terminal.pid <= 0) return { data: terminal }
+          const cwd = yield* Effect.promise(() => foregroundDirectory(terminal.pid).catch(() => undefined))
+          return { data: cwd ? { ...terminal, cwd } : terminal }
         }),
       )
       .handle(
@@ -271,3 +277,16 @@ const notFound = (error: PersistentPty.NotFoundError) =>
 
 const unavailable = (error: PersistentPty.UnavailableError) =>
   new ServiceUnavailableError({ message: error.message, service: "opencode-pty" })
+
+// The daemon records the launch directory. Query only on an explicit get, never on list or output.
+async function foregroundDirectory(pid: number) {
+  if (process.platform !== "darwin" && process.platform !== "linux") return
+  const run = promisify(execFile)
+  const options = { timeout: 1500 }
+  const group = await run("/bin/ps", ["-p", String(pid), "-o", "tpgid="], options)
+  const foreground = Number(group.stdout.trim())
+  const target = String(foreground > 0 ? foreground : pid)
+  if (process.platform === "linux") return readlink(`/proc/${target}/cwd`)
+  const result = await run("/usr/sbin/lsof", ["-a", "-p", target, "-d", "cwd", "-Fn0"], options)
+  return result.stdout.split("\0").find((field) => field.startsWith("n/"))?.slice(1)
+}
