@@ -175,7 +175,7 @@ const getBase = (appId: string): Configuration => {
 
       if ((await stat(version)).size === 0) throw new Error(`Bundled CLI version must be a non-empty file: ${version}`)
 
-      if (channel === "prod") {
+      if (resolveChannel() === "prod") {
         const build = path.join(path.dirname(cli), "opencode-cli.build")
 
         if ((await stat(build)).size === 0) throw new Error(`Bundled CLI build must be a non-empty file: ${build}`)
