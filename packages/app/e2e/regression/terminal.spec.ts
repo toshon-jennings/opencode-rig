@@ -536,6 +536,7 @@ test("terminal image links reuse a native tab without sending a modified click t
   const { persistentPty } = await openSession(page, {
     name: "Terminals",
     directory: "/workspace",
+    hostname: "MacBookPro2.local",
     project: { vcs: undefined },
     fileList: () => [],
     persistentPty: {
@@ -546,7 +547,7 @@ test("terminal image links reuse a native tab without sending a modified click t
           sessionID: SESSION,
           title: "Agent",
           cwd: "/elsewhere",
-          output: `\x1b[?1000h\x1b[?1006h\x1b]8;;file://${encodeURI(cwd)}/Assets/Dock%20Rig.png\x07preview\x1b]8;;\x07`,
+          output: `\x1b[?1049h\x1b[?1000h\x1b[?1006h\x1b]8;;file://macbookpro2.local${encodeURI(cwd)}/Assets/Dock%20Rig.png\x07Dock Rig.png\x1b]8;;\x07`,
         },
       ],
     },

@@ -93,10 +93,12 @@ export function createPathHelpers(scope: () => string) {
     const root = scope()
 
     // file:///C:/dir becomes /C:/dir once the protocol is gone; restore the drive form.
-    let path = unquoteGitPath(decodeFilePath(stripQueryAndHash(stripFileProtocol(input)))).replace(
-      /^[/\\]([A-Za-z]:)/,
-      "$1",
-    )
+    // Only file:// URLs carry URL query/fragment/percent-encoding; plain paths keep literal #, ? and %.
+    const raw = input.startsWith("file://")
+      ? decodeFilePath(stripQueryAndHash(stripFileProtocol(input)))
+      : input
+
+    let path = unquoteGitPath(raw).replace(/^[/\\]([A-Za-z]:)/, "$1")
 
     // Separator-agnostic prefix stripping for Cygwin/native Windows compatibility
     // Only case-insensitive on Windows (drive letter or UNC paths)

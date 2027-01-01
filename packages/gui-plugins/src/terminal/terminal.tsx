@@ -371,6 +371,7 @@ export const Terminal = (props: TerminalProps) => {
 
   // Ghostty sends mouse reports on down/up, before click. Reserve only a modified image gesture.
   let captured: string | undefined
+  let serverHostname: string | undefined
 
   const handleLinkClick = (event: MouseEvent) => {
     const t = term
@@ -382,8 +383,8 @@ export const Terminal = (props: TerminalProps) => {
       captured = undefined
 
       if (!modified || event.altKey || event.shiftKey) return
-      const target = targetAt(t, event)
-      captured = target ? imageTarget(target) : undefined
+      const target = targetAt(t, event, serverHostname)
+      captured = target ? imageTarget(target, serverHostname) : undefined
     }
 
     if (captured) {
@@ -394,7 +395,7 @@ export const Terminal = (props: TerminalProps) => {
       const path = captured
       captured = undefined
 
-      if (modified && imageTarget(targetAt(t, event) ?? "") === path) void openImage(path)
+      if (modified && imageTarget(targetAt(t, event, serverHostname) ?? "", serverHostname) === path) void openImage(path)
 
       return
     }
@@ -402,8 +403,8 @@ export const Terminal = (props: TerminalProps) => {
     if (event.type !== "click" || event.altKey) return
 
     if (!modified && !event.shiftKey && t.hasMouseTracking()) return
-    const target = targetAt(t, event)
-    const path = target && imageTarget(target)
+    const target = targetAt(t, event, serverHostname)
+    const path = target && imageTarget(target, serverHostname)
 
     if (path && !event.shiftKey && !t.hasSelection()) {
       event.preventDefault()
@@ -431,6 +432,12 @@ export const Terminal = (props: TerminalProps) => {
 
   const connect = async () => {
     const server = props.server
+    void server.client.server
+      .info()
+      .then((info) => {
+        if (!disposed && info.hostname) serverHostname = info.hostname
+      })
+      .catch(() => undefined)
     const snapshot = await server.client.experimental.persistentPty.snapshot({ ptyID })
 
     if (disposed) return

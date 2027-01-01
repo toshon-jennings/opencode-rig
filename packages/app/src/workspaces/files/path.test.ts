@@ -22,6 +22,11 @@ describe("file path helpers", () => {
     expect(posix.absolute("src/app.ts")).toBe(false)
     expect(posix.normalize("file:///tmp/out/report.pdf")).toBe("/tmp/out/report.pdf")
     expect(posix.normalize("/repository/x.ts")).toBe("/repository/x.ts")
+    expect(posix.normalize("/tmp/a#b.png")).toBe("/tmp/a#b.png")
+    expect(posix.normalize("file:///tmp/a%23b.png")).toBe("/tmp/a#b.png")
+    expect(posix.normalize("file:///tmp/a%23b.png?x=1#frag")).toBe("/tmp/a#b.png")
+    expect(posix.normalize("/tmp/what?.png")).toBe("/tmp/what?.png")
+    expect(posix.normalize("/repo/src/C#/a.cs")).toBe("src/C#/a.cs")
 
     const windows = createPathHelpers(() => "C:\\repo")
     expect(windows.normalize("C:\\tmp\\font.ttf")).toBe("C:\\tmp\\font.ttf")
