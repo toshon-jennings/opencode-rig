@@ -4,7 +4,7 @@ Click an image path in shell output to open it in Rig’s file viewer. **Use Cmd
 
 ## Try it
 
-These steps need a build containing the updated GUI and server. The installed copy was left alone. In a new Rig terminal, run each command separately. They only change this shell’s directory and print text.
+Shipped in OpenCode Rig v0.3.9 (including local-host OSC 8 links from embedded agents such as Codex, percent-encoded relative Markdown destinations, and per-build server handoff). In a new Rig terminal, run each command separately. They only change this shell’s directory and print text.
 
 1. Switch to DockRig, even if the open Rig project is elsewhere.
 
