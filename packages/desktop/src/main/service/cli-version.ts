@@ -20,6 +20,19 @@ export function serviceVersion(input: {
   return input.version
 }
 
+export function serviceBuild(input: {
+  readonly channel: "local" | "dev" | "beta" | "prod"
+  readonly isolated?: boolean
+  readonly mode: "initial" | "reconnect"
+  readonly build?: string
+}) {
+  if (input.mode === "reconnect") return undefined
+
+  if (input.channel === "beta" && !input.isolated) return undefined
+
+  return input.build
+}
+
 // Retrying on timeout can also replace a server stuck in a migration longer than 120 s, which is accepted.
 export function shouldRetryEnsure(version: string | undefined, message: string) {
   if (version !== undefined) return false
@@ -30,14 +43,27 @@ export function shouldRetryEnsure(version: string | undefined, message: string) 
   )
 }
 
-export function stageName(version: string, arch = process.arch) {
-  return `${version}-${arch}`.replace(/[^a-zA-Z0-9._-]/g, "-")
+export function stageName(version: string, arch = process.arch, build?: string) {
+  const base = build ? `${version}-${arch}-${build}` : `${version}-${arch}`
+
+  return base.replace(/[^a-zA-Z0-9._-]/g, "-")
 }
 
-export function keptStages(bundledVersion: string, runningVersion?: string, arch = process.arch) {
-  const stages = [stageName(bundledVersion, arch)]
+export function keptStages(
+  bundledVersion: string,
+  runningVersion?: string,
+  arch = process.arch,
+  bundledBuild?: string,
+  runningBuild?: string,
+) {
+  const bundled = stageName(bundledVersion, arch, bundledBuild)
+  const stages = [bundled]
 
-  if (runningVersion && runningVersion !== bundledVersion) stages.push(stageName(runningVersion, arch))
+  if (runningVersion) {
+    const running = stageName(runningVersion, arch, runningBuild)
+
+    if (running !== bundled) stages.push(running)
+  }
 
   return stages
 }

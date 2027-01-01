@@ -2,7 +2,7 @@ import { readFile, rm } from "node:fs/promises"
 import type { DiscoverOptions, Endpoint, Info, EnsureOptions, StopOptions } from "../service.js"
 import { contenderPool, spawnServiceContender } from "../service-contender.js"
 import { defaultEnsureTiming, ensureTiming, type EnsureTiming } from "../service-timing.js"
-import { matchesVersion } from "../service-version.js"
+import { matchesBuild, matchesVersion } from "../service-version.js"
 import { PtyHandoff } from "../pty-handoff.js"
 import { decide, fallback, headers, probeResult, same } from "../service-probe.js"
 
@@ -21,6 +21,7 @@ export async function discover(options: DiscoverOptions = {}) {
   if (found?.state !== "ready") return undefined
   if (!found.compatible) return undefined
   if (!matchesVersion(found.version, options)) return undefined
+  if (!matchesBuild(found.build, options)) return undefined
   return found.endpoint
 }
 
@@ -78,11 +79,29 @@ export async function ensure(options: EnsureOptions = {}): Promise<Endpoint> {
           return service.endpoint
         }
         if (decision._tag === "replace") {
-          announce("version-mismatch", service.version)
-          if (service.state !== "ready")
-            console.warn("Background service is not ready; replacement cannot preserve persistent terminals")
-          await stop({ file: options.file, pty: decision.pty }).catch(() => undefined)
-          pool.evict(service.info.pid)
+          if (decision.pty === "handoff-required") {
+            const prepared = await PtyHandoff.prepareSafe(
+              options.file ?? fallback(),
+              service.info,
+              timing.requestTimeout,
+            )
+            if (!prepared) {
+              console.warn(
+                "Same-version background service could not establish a safe terminal handoff; preserving live sessions",
+              )
+              return service.endpoint
+            }
+            announce("version-mismatch", service.version)
+            // Terminate the exact prepared instance without re-running PtyHandoff.prepare (which falls back to shutdown).
+            await terminate(service.info, options, timing).catch(() => undefined)
+            pool.evict(service.info.pid)
+          } else {
+            announce("version-mismatch", service.version)
+            if (service.state !== "ready")
+              console.warn("Background service is not ready; replacement cannot preserve persistent terminals")
+            await stop({ file: options.file, pty: decision.pty }).catch(() => undefined)
+            pool.evict(service.info.pid)
+          }
         }
       } else {
         const failed = pool.reap()

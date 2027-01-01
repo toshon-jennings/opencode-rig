@@ -63,6 +63,7 @@ export async function adhocSign(app: string) {
   const desktop = path.join(await mkdtemp(path.join(tmpdir(), "adhoc-")), "desktop.plist")
   await copyFile(path.join(entitlements, "desktop.plist"), desktop)
   await execFileAsync("/usr/libexec/PlistBuddy", ["-c", "Add :com.apple.security.cs.disable-library-validation bool true", desktop])
+
   const sign = (target: string, plist: string, deep = false) =>
     execFileAsync("codesign", [
       "--force",
@@ -75,6 +76,7 @@ export async function adhocSign(app: string) {
       "-",
       target,
     ])
+
   await sign(app, desktop, true)
   await sign(path.join(app, "Contents/Resources/opencode-cli"), path.join(entitlements, "desktop-cli.plist"))
   // Sealing the app again records the CLI's new signature.
@@ -152,7 +154,7 @@ const getBase = (appId: string): Configuration => {
       {
         from: "resources/",
         to: "",
-        filter: ["opencode-cli", "opencode-cli.exe", "opencode-cli.version"],
+        filter: ["opencode-cli", "opencode-cli.exe", "opencode-cli.version", "opencode-cli.build"],
       },
     ],
     afterPack: async (context) => {
@@ -172,6 +174,12 @@ const getBase = (appId: string): Configuration => {
       const version = path.join(path.dirname(cli), "opencode-cli.version")
 
       if ((await stat(version)).size === 0) throw new Error(`Bundled CLI version must be a non-empty file: ${version}`)
+
+      if (channel === "prod") {
+        const build = path.join(path.dirname(cli), "opencode-cli.build")
+
+        if ((await stat(build)).size === 0) throw new Error(`Bundled CLI build must be a non-empty file: ${build}`)
+      }
 
       // With an Icon Composer mac.icon, electron-builder bundles the ICNS that actool generates as the pre-macOS 26
       // fallback. That one tops out at 256px and draws a light ring around the squircle, so ship ours instead.

@@ -5,7 +5,7 @@ import path from "node:path"
 import { Effect, FileSystem, Schedule, Schema } from "effect"
 import { HttpServer } from "effect/http"
 import { NetAddress } from "effect/net"
-import { OPENCODE_VERSION } from "../version"
+import { OPENCODE_BUILD, OPENCODE_VERSION } from "../version"
 
 const infoJson = Schema.fromJsonString(Service.Info)
 const encodeInfo = Schema.encodeEffect(infoJson)
@@ -21,9 +21,11 @@ export const register = Effect.fnUntraced(function* (options: {
   const fs = yield* FileSystem.FileSystem
   const temp = options.file + "." + options.id + ".tmp"
   yield* fs.makeDirectory(path.dirname(options.file), { recursive: true })
+  const build = OPENCODE_BUILD ?? (process.env.OPENCODE_SERVICE_BUILD?.trim() || undefined)
   const info = {
     id: options.id,
     version: OPENCODE_VERSION,
+    ...(build ? { build } : {}),
     url: HttpServer.formatAddress(options.address),
     pid: process.pid,
     password: options.password,
@@ -33,6 +35,7 @@ export const register = Effect.fnUntraced(function* (options: {
   const owns = (found: Info) =>
     found.id === info.id &&
     found.version === info.version &&
+    found.build === info.build &&
     found.url === info.url &&
     found.pid === info.pid &&
     found.password === info.password

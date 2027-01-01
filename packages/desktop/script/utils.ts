@@ -5,7 +5,9 @@ import { Option, Schema } from "effect"
 
 const CLI_VERSION = "dev"
 
-const Manifest = Schema.fromJsonString(Schema.Struct({ version: Schema.NonEmptyString }))
+const Manifest = Schema.fromJsonString(
+  Schema.Struct({ version: Schema.NonEmptyString, build: Schema.optional(Schema.NonEmptyString) }),
+)
 
 export type Channel = "dev" | "beta" | "prod"
 
@@ -90,7 +92,7 @@ export async function downloadCliToResources(version = CLI_VERSION, dest = windo
 
   try {
     await $`bun install --no-save --cwd ${directory} ${`${cli.package}@${version}`} ${`--os=${cli.os}`} ${`--cpu=${cli.cpu}`}`
-    await copyCliToResources(join(directory, "node_modules", cli.package), dest)
+    await copyCliToResources(join(directory, "node_modules", cli.package), dest, { requireBuild: false })
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
@@ -101,13 +103,13 @@ export async function downloadCliToResources(version = CLI_VERSION, dest = windo
 export async function copyBuiltCliToResources(root: string, dest = windowsify("resources/opencode-cli")) {
   const cli = getCurrentCli()
   const directory = cli.package.replace("@opencode/", "")
-  await copyCliToResources(join(root, directory), dest)
+  await copyCliToResources(join(root, directory), dest, { requireBuild: true })
 }
 
 // The package directory is an npm package: its package.json version is the string the executable
 // prints for --version. Writing it next to the executable spares the desktop a ~400 ms spawn of the
 // 200 MB binary on first launch.
-async function copyCliToResources(pkg: string, dest: string) {
+export async function copyCliToResources(pkg: string, dest: string, options: { readonly requireBuild: boolean }) {
   const cli = getCurrentCli()
   await copyFile(join(pkg, "bin", cli.os === "win32" ? "opencode.exe" : "opencode"), dest)
   await prepareCli(dest)
@@ -117,11 +119,23 @@ async function copyCliToResources(pkg: string, dest: string) {
   )
 
   if (!manifest) throw new Error(`Bundled CLI package has no version: ${pkg}`)
+
+  if (options.requireBuild && !manifest.build)
+    throw new Error(
+      `Bundled CLI package has no build identity: ${pkg}. Rebuild packages/cli first (bun run build --single).`,
+    )
   await Bun.write(versionFile(dest), manifest.version)
+
+  if (manifest.build) await Bun.write(buildFile(dest), manifest.build)
+  else await rm(buildFile(dest), { force: true })
 }
 
 export function versionFile(cli: string) {
   return join(dirname(cli), "opencode-cli.version")
+}
+
+export function buildFile(cli: string) {
+  return join(dirname(cli), "opencode-cli.build")
 }
 
 async function prepareCli(dest: string) {

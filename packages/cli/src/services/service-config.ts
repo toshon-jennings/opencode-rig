@@ -1,5 +1,5 @@
 import { Global } from "@opencode/util/global"
-import { OPENCODE_CHANNEL, OPENCODE_SERVICE_CHANNEL, OPENCODE_VERSION } from "../version"
+import { OPENCODE_BUILD, OPENCODE_CHANNEL, OPENCODE_SERVICE_CHANNEL, OPENCODE_VERSION } from "../version"
 import { Hash } from "@opencode/util/hash"
 import { Service } from "@opencode/client/effect/service"
 import { Effect, FileSystem, Option, Schedule, Schema } from "effect"
@@ -146,9 +146,11 @@ export function processEnv(env: Info["env"]) {
 export const options = Effect.fnUntraced(function* (input: { readonly checkVersion?: boolean } = {}) {
   const { file, legacyRegistrationFiles } = yield* paths
   yield* Effect.forEach(legacyRegistrationFiles, (legacy) => migrateRegistration(legacy, file))
+  const build = OPENCODE_BUILD ?? (process.env.OPENCODE_SERVICE_BUILD?.trim() || undefined)
   return {
     file,
     version: input.checkVersion ? OPENCODE_VERSION : undefined,
+    build: input.checkVersion ? build : undefined,
     env: processEnv((yield* read()).env),
     command: [...selfCommand(), "serve", "--service"],
   }

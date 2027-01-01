@@ -3,14 +3,17 @@ import { Context, Effect, FileSystem, Layer, Option, Path, Schema } from "effect
 import { CHANNEL } from "../constants"
 import { BackgroundServiceState } from "./background-service-state"
 import { cleanStages } from "./cli-stages"
-import { keptStages, serviceVersion, shouldRetryEnsure } from "./cli-version"
+import { keptStages, serviceBuild, serviceVersion, shouldRetryEnsure } from "./cli-version"
 import { DesktopCli } from "./desktop-cli"
 import { SidecarCredentials } from "./sidecar-credentials"
 import { registrationFile, sidecarProbe } from "./sidecar-probe"
 
 export * as BackgroundService from "./background-service"
 
-const RegisteredService = Schema.Struct({ version: Schema.optional(Schema.String) })
+const RegisteredService = Schema.Struct({
+  version: Schema.optional(Schema.String),
+  build: Schema.optional(Schema.String),
+})
 
 export interface Interface {
   readonly connection: Effect.Effect<SidecarCredentials.Data>
@@ -41,16 +44,19 @@ const connect = Effect.fn("BackgroundService.connect")(function* (mode: "initial
   const isolated = !app.isPackaged && process.env.OPENCODE_DESKTOP_ISOLATED_SERVER === "1"
   const cli = yield* desktopCli.resolve
   const version = serviceVersion({ channel: CHANNEL, isolated, mode, version: cli.version })
+  const build = serviceBuild({ channel: CHANNEL, isolated, mode, build: cli.build })
 
   if (isolated) process.env.XDG_STATE_HOME = app.getPath("userData")
   const client = yield* Effect.promise(() => import("@opencode/client/service"))
 
   const file = registrationFile()
 
-  const ensure = (required = version) =>
+  const ensure = (required = version, requiredBuild = build) =>
     client.Service.ensure({
       file,
       version: required,
+      build: requiredBuild,
+      env: cli.build ? { OPENCODE_SERVICE_BUILD: cli.build } : undefined,
       // A fixed port makes a second contender fail to bind and back off; port 0 never collides, so two
       // services could boot against the same database.
       command: [
@@ -60,14 +66,14 @@ const connect = Effect.fn("BackgroundService.connect")(function* (mode: "initial
         ...(isolated ? ["--hostname", "0.0.0.0", "--port", String(0x0c0c)] : []),
       ],
       onStart: (reason, previousVersion) =>
-        runFork(Effect.logInfo("v2 CLI background service starting", { reason, previousVersion })),
+        runFork(Effect.logInfo("v2 CLI background service starting", { reason, previousVersion, build: cli.build })),
     })
 
   const runEnsure = () =>
     ensure().catch((error) => {
       if (!shouldRetryEnsure(version, error instanceof Error ? error.message : String(error))) throw error
 
-      return ensure(cli.version)
+      return ensure(cli.version, cli.build)
     })
 
   // A compatible service the entry module already found is adopted at once; ensure() still runs
@@ -82,17 +88,19 @@ const connect = Effect.fn("BackgroundService.connect")(function* (mode: "initial
 
   if (url.hostname === "0.0.0.0") url.hostname = "127.0.0.1"
 
-  const runningVersion = yield* fs.readFileString(file ?? client.fallback()).pipe(
-    Effect.map(
-      (text) =>
-        Option.getOrUndefined(Schema.decodeUnknownOption(Schema.fromJsonString(RegisteredService))(text))?.version,
-    ),
+  const registered = yield* fs.readFileString(file ?? client.fallback()).pipe(
+    Effect.map((text) => Option.getOrUndefined(Schema.decodeUnknownOption(Schema.fromJsonString(RegisteredService))(text))),
     Effect.orElseSucceed(() => undefined),
   )
 
+  const runningVersion = registered?.version
+  const runningBuild = registered?.build
+
   yield* Effect.logInfo("v2 CLI background service ready", {
     version,
+    build,
     runningVersion,
+    runningBuild,
     probed: !!early,
     ...endpoint(url.origin),
   })
@@ -101,7 +109,7 @@ const connect = Effect.fn("BackgroundService.connect")(function* (mode: "initial
   // Keep both the bundled stage and any adopted server's stage so its executable stays on disk.
   if (mode === "initial" && (app.isPackaged || isolated) && cli.binary && runningVersion)
     runFork(
-      cleanStages(cli.binary, { keep: keptStages(cli.version, runningVersion) }).pipe(
+      cleanStages(cli.binary, { keep: keptStages(cli.version, runningVersion, process.arch, cli.build, runningBuild) }).pipe(
         Effect.catch((error) => Effect.logError("failed to clean staged v2 CLIs", { error })),
       ),
     )

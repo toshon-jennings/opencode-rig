@@ -6,3 +6,8 @@ export function matchesVersion(version: string | undefined, options: DiscoverOpt
   if (typeof options.version === "function") return options.version(version)
   return version === options.version
 }
+
+export function matchesBuild(build: string | undefined, options: DiscoverOptions) {
+  if (options.build === undefined) return true
+  return build === options.build
+}

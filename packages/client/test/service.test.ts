@@ -83,6 +83,100 @@ test("adds configured environment variables when starting a service", async () =
   expect(await Bun.file(registration + ".environment").text()).toBe("configured")
 })
 
+test("replaces a same-version service with a different build via safe PTY handoff and reuses unchanged builds", async () => {
+  await using fixture = await serviceFixture()
+  const registration = fixture.registration
+  const existing = fixture.spawn("build-a")
+  await fixture.waitForFile()
+
+  expect(await run(Service.discover({ file: registration, version: "2.2.5", build: "build-b" }))).toBeUndefined()
+
+  const starts: EnsureReason[] = []
+  const endpoint = await run(
+    ensure({
+      file: registration,
+      version: "2.2.5",
+      build: "build-b",
+      command: fixture.command("build-b"),
+      onStart: (reason) => starts.push(reason),
+    }),
+  )
+  const replacement = await Bun.file(registration).json()
+  fixture.track(replacement.pid)
+
+  expect(await existing.exited).toBe(stoppedExitCode)
+  expect(replacement.version).toBe("2.2.5")
+  expect(replacement.build).toBe("build-b")
+  expect(endpoint.url).toBe(replacement.url)
+  expect(starts).toEqual(["version-mismatch"])
+  expect(await Bun.file(registration + ".handoff").text()).toBe(await Bun.file(registration + ".prepared").text())
+
+  // Repeat startup with the unchanged build reuses the running server without restarting.
+  const repeatStarts: EnsureReason[] = []
+  const reused = await run(
+    ensure({
+      file: registration,
+      version: "2.2.5",
+      build: "build-b",
+      command: [],
+      onStart: (reason) => repeatStarts.push(reason),
+    }),
+  )
+  expect(reused.url).toBe(replacement.url)
+  expect(repeatStarts).toEqual([])
+})
+
+test("upgrades a legacy same-version service with no build ID via safe PTY handoff without calling shutdown", async () => {
+  await using fixture = await serviceFixture()
+  const registration = fixture.registration
+  const existing = fixture.spawn("build-legacy")
+  await fixture.waitForFile()
+  const legacy = await Bun.file(registration).json()
+  expect(legacy.build).toBeUndefined()
+
+  const endpoint = await run(
+    ensure({
+      file: registration,
+      version: "2.2.5",
+      build: "build-b",
+      command: fixture.command("build-b"),
+    }),
+  )
+  const replacement = await Bun.file(registration).json()
+  fixture.track(replacement.pid)
+
+  expect(await existing.exited).toBe(stoppedExitCode)
+  expect(replacement.version).toBe("2.2.5")
+  expect(replacement.build).toBe("build-b")
+  expect(endpoint.url).toBe(replacement.url)
+  expect(await Bun.file(registration + ".handoff").text()).toBe(await Bun.file(registration + ".prepared").text())
+  expect(await Bun.file(registration + ".pty-shutdown").exists()).toBe(false)
+})
+
+test("preserves a running same-version service when safe PTY handoff fails", async () => {
+  await using fixture = await serviceFixture()
+  const registration = fixture.registration
+  const existing = fixture.spawn("build-a-broken-handoff")
+  await fixture.waitForFile()
+  const original = await Bun.file(registration).json()
+
+  const starts: EnsureReason[] = []
+  const endpoint = await run(
+    ensure({
+      file: registration,
+      version: "2.2.5",
+      build: "build-b",
+      command: fixture.command("build-b"),
+      onStart: (reason) => starts.push(reason),
+    }),
+  )
+
+  expect(endpoint.url).toBe(original.url)
+  expect(starts).toEqual([])
+  expect(existing.exitCode).toBe(null)
+  expect(await Bun.file(registration + ".pty-shutdown").exists()).toBe(false)
+})
+
 test("replaces an incompatible registered service", async () => {
   await using fixture = await serviceFixture()
   const registration = fixture.registration

@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 
 import { $ } from "bun"
-import { createHash } from "node:crypto"
+import { createHash, randomBytes } from "node:crypto"
 import { mkdir, rm } from "fs/promises"
 import path from "path"
 import { Script } from "@opencode/script"
@@ -39,6 +39,8 @@ const REPORTED = { version: Script.upstreamVersion, channel: "latest" }
 // Reporting "latest" would also share the official CLI's background service, port and database, and whichever version
 // started last would replace the other's server. Rig keeps its own.
 const SERVICE_CHANNEL = "rig"
+// Distinguishes distinct CLI builds that report the same upstream compatibility version (e.g. 2.2.5).
+const BUILD_ID = process.env.OPENCODE_BUILD?.trim() || randomBytes(8).toString("hex")
 
 const highlights = Script.preview ? undefined : embed(process.env.OPENCODE_RELEASE_NOTES)
 const releaseAssets = new Map<string, Promise<Map<string, string>>>()
@@ -201,6 +203,7 @@ export default { path: file, version: ${JSON.stringify(opencodePty.version)}, sh
     },
     define: {
       OPENCODE_VERSION: `'${REPORTED.version}'`,
+      OPENCODE_BUILD: `'${BUILD_ID}'`,
       OPENCODE_CLI_NAME: "'opencode'",
       OPENCODE_CHANNEL: `'${REPORTED.channel}'`,
       OPENCODE_SERVICE_CHANNEL: `'${SERVICE_CHANNEL}'`,
@@ -226,6 +229,7 @@ export default { path: file, version: ${JSON.stringify(opencodePty.version)}, sh
       {
         name: `@opencode/${name}`,
         version: REPORTED.version,
+        build: BUILD_ID,
         license: "MIT",
         repository: { type: "git", url: "git+https://github.com/anomalyco/opencode.git" },
         os: [item.os],

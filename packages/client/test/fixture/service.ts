@@ -15,6 +15,9 @@ if (mode === "environment") {
   await writeFile(registration + ".environment", process.env.OPENCODE_SERVICE_ENV_TEST ?? "")
   await writeFile(registration + ".handoff", process.env.OPENCODE_PTY_HANDOFF ?? "null")
 }
+if (mode === "build-b") {
+  await writeFile(registration + ".handoff", process.env.OPENCODE_PTY_HANDOFF ?? "null")
+}
 if (mode === "signal") process.kill(process.pid, process.platform === "win32" ? "SIGTERM" : "SIGKILL")
 
 let controlled = ""
@@ -44,9 +47,18 @@ if (mode === "delayed" || mode === "delayed-failed" || mode === "coordinated" ||
 
 let requests = 0
 let version = "test"
+let build = process.env.OPENCODE_SERVICE_BUILD || undefined
 if (mode === "old" || mode === "handoff") version = "old"
 if (mode === "incompatible") version = "1.9.0"
 if (mode === "compatible" || mode === "delayed-compatible") version = "2.1.0-next.1"
+if (mode === "build-legacy") {
+  version = "2.2.5"
+  build = undefined
+}
+if (mode === "build-a" || mode === "build-a-broken-handoff" || mode === "build-b") {
+  version = "2.2.5"
+  build = mode === "build-b" ? "build-b" : "build-a"
+}
 const id = crypto.randomUUID()
 const handoff = {
   directory: registration + ".daemon",
@@ -62,14 +74,24 @@ const server = Bun.serve({
       await writeFile(registration + ".handoff-request", "")
       return Response.json({ handoff: null })
     }
-    if (pathname === "/api/experimental/persistent-pty/handoff" && mode === "handoff") {
+    if (
+      pathname === "/api/experimental/persistent-pty/handoff" &&
+      (mode === "handoff" || mode === "build-a" || mode === "build-legacy")
+    ) {
       if (request.method !== "POST" || request.headers.get("authorization") !== "Basic " + btoa("opencode:private"))
         return new Response(null, { status: 401 })
       await writeFile(registration + ".prepared", JSON.stringify(handoff))
       return Response.json({ handoff })
     }
-    if (pathname === "/api/experimental/persistent-pty/handoff" && mode === "handoff-broken")
+    if (
+      pathname === "/api/experimental/persistent-pty/handoff" &&
+      (mode === "handoff-broken" || mode === "build-a-broken-handoff")
+    )
       return new Response(null, { status: 500 })
+    if (pathname === "/api/experimental/persistent-pty/shutdown") {
+      await writeFile(registration + ".pty-shutdown", "")
+      return new Response(null, { status: 204 })
+    }
     if (pathname !== "/api/info") return new Response(null, { status: 404 })
     if (mode === "protocol" && (await Bun.file(registration + ".missing-health").exists()))
       return new Response(null, { status: 404 })
@@ -114,6 +136,7 @@ await writeFile(
   JSON.stringify({
     id,
     version,
+    ...(build ? { build } : {}),
     url: server.url.toString(),
     pid: process.pid,
     password: "private",

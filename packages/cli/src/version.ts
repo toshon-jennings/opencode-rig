@@ -1,12 +1,14 @@
 import { Option, Schema } from "effect"
 
 declare const OPENCODE_VERSION: string
+declare const OPENCODE_BUILD: string
 declare const OPENCODE_CHANNEL: string
 declare const OPENCODE_SERVICE_CHANNEL: string
 declare const OPENCODE_ARTIFACT: string
 declare const OPENCODE_RELEASE_HIGHLIGHTS: string
 
 const version = typeof OPENCODE_VERSION === "string" ? OPENCODE_VERSION : "local"
+const build = typeof OPENCODE_BUILD === "string" && OPENCODE_BUILD ? OPENCODE_BUILD : undefined
 const channel = typeof OPENCODE_CHANNEL === "string" ? OPENCODE_CHANNEL : "local"
 // Rig reports the upstream channel to providers but keeps its own background service, port and database, so the
 // official CLI cannot replace its server.
@@ -25,6 +27,7 @@ const highlights =
 
 export {
   version as OPENCODE_VERSION,
+  build as OPENCODE_BUILD,
   channel as OPENCODE_CHANNEL,
   serviceChannel as OPENCODE_SERVICE_CHANNEL,
   artifact as OPENCODE_ARTIFACT,

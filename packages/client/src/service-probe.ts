@@ -2,7 +2,7 @@ import { homedir } from "node:os"
 import { join } from "node:path"
 import type { DiscoverOptions, Endpoint, Info } from "./service.js"
 import { defaultEnsureTiming } from "./service-timing.js"
-import { matchesVersion } from "./service-version.js"
+import { matchesBuild, matchesVersion } from "./service-version.js"
 
 // Shared by the Effect and Promise clients. Keep this module free of Effect so the
 // Promise client never loads the Effect runtime.
@@ -11,13 +11,14 @@ export type LocalService = {
   readonly info: Info
   readonly endpoint: Endpoint
   readonly version?: string
+  readonly build?: string
   readonly state: "ready" | "waiting" | "failed"
   readonly compatible: boolean
 }
 
 /**
  * What `ensure()` does with a registered service that answered: return it, keep polling while
- * it starts, replace it because its version does not meet the requirement, or fail.
+ * it starts, replace it because its version or build does not meet the requirement, or fail.
  */
 export function decide(service: LocalService, options: DiscoverOptions) {
   if (!matchesVersion(service.version, options))
@@ -26,6 +27,11 @@ export function decide(service: LocalService, options: DiscoverOptions) {
     return fail(
       "Background service uses an incompatible health protocol. Update this client or explicitly restart the service.",
     )
+  if (!matchesBuild(service.build, options)) {
+    if (service.state === "ready") return { _tag: "replace", pty: "handoff-required" } as const
+    if (service.state === "failed") return { _tag: "replace", pty: "clear" } as const
+    return { _tag: "wait" } as const
+  }
   if (service.state === "ready") return { _tag: "reuse" } as const
   if (service.state === "failed") return fail("Background service failed to start")
   return { _tag: "wait" } as const
@@ -42,7 +48,13 @@ export function fallback() {
 
 /** Whether two registrations describe the same service instance. */
 export function same(left: Info, right: Info) {
-  return left.id === right.id && left.version === right.version && left.url === right.url && left.pid === right.pid
+  return (
+    left.id === right.id &&
+    left.version === right.version &&
+    left.build === right.build &&
+    left.url === right.url &&
+    left.pid === right.pid
+  )
 }
 
 /** Ask a registered owner for its health and classify the answer. */
@@ -68,6 +80,7 @@ export async function probeResult(info: Info, timeout = defaultEnsureTiming.requ
         info,
         endpoint,
         version: info.version,
+        build: info.build,
         state: "ready",
         compatible: false,
       } satisfies LocalService,
@@ -82,6 +95,7 @@ export async function probeResult(info: Info, timeout = defaultEnsureTiming.requ
       info,
       endpoint,
       version: serverInfo.version,
+      build: info.build,
       state: response.ok ? "ready" : response.status === 500 ? "failed" : "waiting",
       compatible: true,
     } satisfies LocalService,

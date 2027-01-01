@@ -2,7 +2,7 @@ import { Effect, FileSystem, Option, Schedule, Schema } from "effect"
 import type { DiscoverOptions, EnsureOptions, StopOptions } from "../service.js"
 import { contenderPool, spawnServiceContender } from "../service-contender.js"
 import { defaultEnsureTiming, ensureTiming, type EnsureTiming } from "../service-timing.js"
-import { matchesVersion } from "../service-version.js"
+import { matchesBuild, matchesVersion } from "../service-version.js"
 import { PtyHandoff } from "../pty-handoff.js"
 import { decide, fallback, headers, probeResult, same } from "../service-probe.js"
 
@@ -27,6 +27,7 @@ export const discover = Effect.fn("service.discover")(function* (options: Discov
   if (found?.state !== "ready") return undefined
   if (!found.compatible) return undefined
   if (!matchesVersion(found.version, options)) return undefined
+  if (!matchesBuild(found.build, options)) return undefined
   return found.endpoint
 })
 
@@ -39,6 +40,7 @@ export const incumbent = Effect.fn("service.incumbent")(function* (
   const found = (yield* Effect.promise(() => probeResult({ ...info, url: options.url }))).service
   if (!found?.compatible) return undefined
   if (!matchesVersion(found.version, options)) return undefined
+  if (!matchesBuild(found.build, options)) return undefined
   return { endpoint: found.endpoint, state: found.state }
 })
 
@@ -96,6 +98,22 @@ export const ensure = Effect.fn("service.ensure")(function* (options: EnsureOpti
         return Option.some(service)
       }
       if (decision._tag === "replace") {
+        if (decision.pty === "handoff-required") {
+          const prepared = yield* Effect.tryPromise(() =>
+            PtyHandoff.prepareSafe(options.file ?? fallback(), service.info, timing.requestTimeout),
+          ).pipe(Effect.orElseSucceed(() => false))
+          if (!prepared) {
+            yield* Effect.logWarning(
+              "Same-version background service could not establish a safe terminal handoff; preserving live sessions",
+            )
+            return Option.some(service)
+          }
+          yield* announce("version-mismatch", service.version)
+          // Terminate the exact prepared instance without re-running PtyHandoff.prepare (which falls back to shutdown).
+          yield* terminate(service.info, options, timing).pipe(Effect.ignore)
+          pool.evict(service.info.pid)
+          return Option.none()
+        }
         yield* announce("version-mismatch", service.version)
         if (service.state !== "ready")
           yield* Effect.logWarning("Background service is not ready; replacement cannot preserve persistent terminals")
@@ -142,6 +160,7 @@ export const stop = Effect.fn("service.stop")(function* (options: StopOptions = 
 export const Info = Schema.Struct({
   id: Schema.optional(Schema.String),
   version: Schema.optional(Schema.String),
+  build: Schema.optional(Schema.String),
   url: Schema.String,
   pid: Schema.Int.check(Schema.isGreaterThan(0)),
   password: Schema.optional(Schema.String),

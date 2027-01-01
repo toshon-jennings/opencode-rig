@@ -15,6 +15,7 @@ const execFileAsync = promisify(execFile)
 
 export interface Resolved {
   readonly version: string
+  readonly build?: string
   readonly command: readonly string[]
   readonly binary?: string
 }
@@ -84,9 +85,10 @@ const resolveBundledCli = Effect.fn("DesktopCli.resolveBundled")(function* (isol
 
   yield* Effect.logInfo("v2 CLI executable resolved", { bundled, packaged: app.isPackaged })
   const version = yield* bundledVersion(bundled)
-  const binary = app.isPackaged || isolated ? yield* installCli(bundled, version) : bundled
+  const build = yield* bundledBuild(bundled)
+  const binary = app.isPackaged || isolated ? yield* installCli(bundled, version, build) : bundled
 
-  return { version, binary, command: [binary] }
+  return { version, build, binary, command: [binary] }
 })
 
 // Spawning the bundled executable for `--version` costs ~400 ms of startup on a 200 MB binary (and
@@ -132,20 +134,38 @@ const bundledVersion = Effect.fn("DesktopCli.bundledVersion")(function* (bundled
   return version
 })
 
+const bundledBuild = Effect.fn("DesktopCli.bundledBuild")(function* (bundled: string) {
+  const path = yield* Path.Path
+
+  const shipped = yield* Effect.sync(() => {
+    try {
+      return readFileSync(path.join(path.dirname(bundled), "opencode-cli.build"), "utf8").trim()
+    } catch {
+      return ""
+    }
+  })
+
+  if (!shipped) return undefined
+  yield* Effect.logInfo("v2 CLI build bundled", { build: shipped })
+
+  return shipped
+})
+
 const VersionCache = Schema.Struct({ path: Schema.String, identity: Schema.String, version: Schema.String })
 
 const ExecFailure = Schema.Struct({ stdout: Schema.optional(Schema.String), stderr: Schema.optional(Schema.String) })
 
-const installCli = Effect.fn("DesktopCli.install")(function* (source: string, version: string) {
+const installCli = Effect.fn("DesktopCli.install")(function* (source: string, version: string, build?: string) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
-  // x64 and ARM64 installers share userData on Windows ARM64, so a same-version switch must not reuse the other copy.
-  const stage = stageName(version)
+  // x64 and ARM64 installers share userData on Windows ARM64, and distinct fork builds can share an upstream
+  // compatibility version; including the build identity keeps each executable in its own stage directory.
+  const stage = stageName(version, process.arch, build)
   const directory = path.join(app.getPath("userData"), "cli", stage)
   const destination = path.join(directory, executableName())
 
   if (existsSync(destination)) {
-    yield* Effect.logInfo("v2 CLI staged executable reused", { path: destination, version })
+    yield* Effect.logInfo("v2 CLI staged executable reused", { path: destination, version, build })
 
     return destination
   }
@@ -158,7 +178,7 @@ const installCli = Effect.fn("DesktopCli.install")(function* (source: string, ve
   yield* fs
     .rename(temp, destination)
     .pipe(Effect.catch((error) => fs.remove(temp, { force: true }).pipe(Effect.andThen(Effect.fail(error)))))
-  yield* Effect.logInfo("v2 CLI executable staged", { source, path: destination, version })
+  yield* Effect.logInfo("v2 CLI executable staged", { source, path: destination, version, build })
 
   return destination
 })

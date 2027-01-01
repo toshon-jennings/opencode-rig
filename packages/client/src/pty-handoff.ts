@@ -43,6 +43,40 @@ export async function prepare(file: string, info: Info, timeout: number) {
   )
 }
 
+/**
+ * Establish a safe persistent-terminal handoff without shutting down live terminals on failure.
+ * Returns true when a valid handoff (or confirmed empty handoff) is published, false otherwise.
+ */
+export async function prepareSafe(file: string, info: Info, timeout: number): Promise<boolean> {
+  const existing = await read(file)
+  if (existing !== undefined && existing.expiresAt > Date.now() && same(existing.source, info)) return true
+  const { OpenCode } = await import("./promise/index.js")
+  const client = OpenCode.make({
+    baseUrl: info.url,
+    headers: headers({
+      url: info.url,
+      auth: info.password === undefined ? undefined : { type: "basic", username: "opencode", password: info.password },
+    }),
+  })
+  const handoff = await client.experimental.persistentPty
+    .handoff({ signal: AbortSignal.timeout(timeout) })
+    .then(parse)
+    .catch((cause: unknown) => {
+      console.warn("Background service could not establish a safe persistent terminal handoff", cause)
+      return undefined
+    })
+  if (handoff === undefined) {
+    const concurrent = await read(file)
+    return concurrent !== undefined && concurrent.expiresAt > Date.now() && same(concurrent.source, info)
+  }
+  return publish(file, info, handoff)
+    .then(() => true)
+    .catch((cause: unknown) => {
+      console.warn("Failed to publish persistent terminal handoff", cause)
+      return false
+    })
+}
+
 function parse(body: unknown) {
   if (typeof body !== "object" || body === null || !("handoff" in body))
     throw new Error("Invalid persistent terminal handoff response")
